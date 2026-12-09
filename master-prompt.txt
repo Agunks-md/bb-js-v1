@@ -1,0 +1,69 @@
+Tolong bangun ulang (rebuild) seluruh struktur dan file project bot Discord ini menggunakan 100% PURE NATIVE NODE.JS (CommonJS, tanpa TypeScript, dan TANPA Python) langsung ke dalam workspace. Project ini akan dijalankan di lokal dan di-deploy ke hosting Pterodactyl Node.js Egg.
+
+Kamu beroperasi sebagai standalone IDE: JANGAN tampilkan baris kode apa pun di balasan chat, langsung buat atau timpa semua file di workspace. Jangan jalankan instalasi Playwright di terminal agen agar tidak terkena timeout.
+
+Gunakan file referensi bahanuploadertop4top.md di workspace sebagai acuan utama fungsi uploader top4top.io.
+
+1. BERSIHKAN SISA PYTHON & STRUKTUR DIREKTORI WAJIB
+- Hapus file app.py serta folder node-v20* portable jika masih ada di workspace.
+- Buat struktur file lengkap berikut:
+  - index.js (Entry point utama bot)
+  - start.js (Script pembersih otomatis via prestart)
+  - deploy-commands.js (Registrasi slash commands global)
+  - package.json (Dependencies murni Node.js, "main": "index.js", scripts: "prestart": "node start.js", "start": "node index.js", "deploy": "node deploy-commands.js")
+  - database.json (Isi awal: {"history": []})
+  - .env dan .env.example (HANYA berisi DISCORD_TOKEN= dan OWNER_ID=, jangan gunakan CLIENT_ID atau GUILD_ID)
+  - .gitignore (Abaikan node_modules, .env, temp/*.mp3)
+  - temp/.gitkeep
+  - commands/search.js
+  - commands/bb.js
+  - commands/list.js
+  - commands/help.js
+  - commands/info.js
+  - modules/top4top.js
+  - modules/downloader.js
+  - modules/database.js
+  - modules/errorHandler.js
+
+2. MODUL UPLOADER TERISOLASI (modules/top4top.js)
+- Pisahkan total dari logic lain (jangan campur logic Discord, downloader, atau database di file ini).
+- Gunakan axios dan form-data sesuai referensi bahanuploadertop4top.md untuk POST ke https://top4top.io/index.php dengan field file_0_ dan submitr.
+- Ekstrak URL hasil upload menggunakan regex (prioritas link audio m_, fallback link p_).
+- WAJIB: Ubah awalan link hasil dari https:// menjadi http:// sebelum dikembalikan ke pemanggil fungsi.
+
+3. MODUL DOWNLOADER PURE NODE.JS & JUDUL ASLI (modules/downloader.js)
+- Gunakan 100% library native Node.js (seperti play-dl, @distube/ytdl-core, youtube-sr, axios, dan playwright) serta ffmpeg-static / fluent-ffmpeg jika diperlukan untuk memastikan output berformat .mp3 valid. Jangan gunakan yt-dlp atau binary Python.
+- Pencarian YouTube (/search) menggunakan youtube-sr atau play-dl.
+- Download audio YouTube, TikTok, SoundCloud, dan Spotify (via Playwright headless Chromium ke spotifydown.com) ditangani sepenuhnya oleh JavaScript.
+- WAJIB: Jangan pernah gunakan nama file fallback seperti media_timestamp. Selalu ekstrak judul asli media dari metadata/halaman sumber, sanitasi karakter ilegal agar aman untuk nama file, simpan sementara di folder temp/, dan kembalikan judul asli tersebut.
+- Sediakan fungsi cleanupFile(filePath) untuk menghapus file .mp3 di temp/ segera setelah proses upload selesai.
+
+4. DATABASE & GLOBAL ERROR HANDLER
+- modules/database.js: Kelola database.json secara lokal. Simpan entri baru di urutan paling atas (index 0 menggunakan unshift) dengan format object: title, link (http://), source, dan addedAt (timestamp waktu WIB).
+- modules/errorHandler.js: Pasang global handler untuk unhandledRejection dan uncaughtException (jangan panggil process.exit agar bot tidak mati saat error), serta bungkus setiap eksekusi command dengan try-catch. Setiap error wajib dikirim via Direct Message (DM) ke OWNER_ID dengan detail Tipe Error, Lokasi, Waktu WIB, Pesan Error, dan Stack Trace singkat.
+
+5. DAFTAR 5 SLASH COMMANDS RESMI (JANGAN TAMBAH ATAU UBAH NAMA)
+1) /search [judul]
+- Cek database.json terlebih dahulu. Jika judul sudah ada, langsung kirim link http:// yang tersimpan.
+- Jika belum ada, kirim balasan sementara "Sedang memproses...", cari di YouTube, download ke .mp3, upload ke top4top, simpan ke database.json, hapus file temp, lalu edit balasan menjadi embed.
+- Format Embed: Tampilkan Judul Asli Media dalam cetak tebal tepat di atas link http://, tampilkan platform, dan gunakan label "Judul:" (jangan gunakan kata "Query:").
+
+2) /bb [type] [link]
+- Pilihan type: youtube, tiktok, soundcloud, spotify.
+- Kirim balasan sementara "Sedang memproses...", download media sesuai link ke .mp3, upload ke top4top, simpan ke database.json, hapus file temp, lalu edit balasan menjadi embed dengan judul asli media bercetak tebal di atas link http:// dan label "Judul:".
+
+3) /list
+- Tampilkan riwayat dari database.json maksimal 5 item per halaman dengan tombol interaktif Next dan Back (disabled jika di batas awal/akhir, timeout collector 2 menit).
+- Format tiap item: Judul media di baris pertama, dan link http:// tepat di baris bawahnya agar tombol copy link bawaan Discord muncul.
+
+4) /help
+- Tampilkan embed panduan penggunaan bot dan penjelasan kelima command.
+
+5) /info
+- Tampilkan embed informasi bot: Owner (Agunk), REST Latency dan WebSocket Ping (ms), Uptime (hari, jam, menit, detik), versi Node.js, serta versi discord.js, playwright, dan axios.
+
+6. REGISTRASI GLOBAL & STARTUP (deploy-commands.js & start.js)
+- deploy-commands.js: Login dengan DISCORD_TOKEN, ambil ID bot otomatis lewat client.user.id di event ready, lalu daftarkan 5 command di atas secara GLOBAL menggunakan Routes.applicationCommands(client.user.id) agar menimpa command lama, lalu keluar otomatis.
+- start.js: Dijalankan via hook prestart di package.json. Pastikan folder temp/ dan database.json tersedia, bersihkan semua file di temp/ kecuali .gitkeep, dan jalankan npm prune --omit=dev.
+
+Silakan langsung generate dan tulis semua file tersebut ke dalam workspace sekarang, lalu berikan konfirmasi singkat jika seluruh file sudah selesai dibuat.
